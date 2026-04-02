@@ -7,7 +7,7 @@ function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const API_URL = import.meta.env.VITE_DATABASE_URL;
+  const API_URL = import.meta.env.VITE_API_URL;
 
   // Navigation and Filter states
   const [activeTab, setActiveTab] = useState<"appointments" | "orders">(
