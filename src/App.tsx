@@ -1,19 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 import type { Appointment, Order, Status } from "./index";
-import { useLocalStorage } from "./hooks/useLocalStorage";
-import { INITIAL_APPOINTMENTS, INITIAL_ORDERS } from "./data/mockData";
 
 function App() {
-  // Main data states
-  const [appointments, setAppointments] = useLocalStorage<Appointment[]>(
-    "appointments_data",
-    INITIAL_APPOINTMENTS,
-  );
-  const [orders, setOrders] = useLocalStorage<Order[]>(
-    "orders_data",
-    INITIAL_ORDERS,
-  );
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const API_URL = import.meta.env.VITE_DATABASE_URL;
 
   // Navigation and Filter states
   const [activeTab, setActiveTab] = useState<"appointments" | "orders">(
@@ -21,32 +15,93 @@ function App() {
   );
   const [filterStatus, setFilterStatus] = useState<Status>("pending");
 
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [apptsRes, ordersRes] = await Promise.all([
+          fetch(`${API_URL}/appointments`),
+          fetch(`${API_URL}/orders`),
+        ]);
+
+        const apptsData = await apptsRes.json();
+        const ordersData = await ordersRes.json();
+
+        setAppointments(apptsData);
+        setOrders(ordersData);
+      } catch (error) {
+        console.error("Error al conectar con el oráculo:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, []);
+
   // Toggle logic for Completion
-  const toggleAppointmentStatus = (id: string) => {
-    const updated = appointments.map((appt) =>
-      appt.id === id
-        ? {
-            ...appt,
-            status:
-              appt.status === "pending" ? "completed" : ("pending" as Status),
-          }
-        : appt,
-    );
-    setAppointments(updated);
+  const toggleAppointmentStatus = async (id: string) => {
+    const appointment = appointments.find((a) => a.id === id);
+    if (!appointment) return;
+
+    const newStatus =
+      appointment.status === "pending" ? "completed" : "pending";
+
+    try {
+      // 1. Avisar a la API/DB
+      await fetch(`${API_URL}/appointments/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      // 2. Actualizar la interfaz localmente para que sea instantáneo
+      setAppointments((prev) =>
+        prev.map((a) =>
+          a.id === id ? { ...a, status: newStatus as Status } : a,
+        ),
+      );
+    } catch (error) {
+      alert(
+        "No se pudo actualizar la cita en las estrellas (error de conexión).",
+      );
+    }
   };
 
-  const toggleOrderStatus = (id: string) => {
-    const updated = orders.map((order) =>
-      order.id === id
-        ? {
-            ...order,
-            status:
-              order.status === "pending" ? "completed" : ("pending" as Status),
-          }
-        : order,
-    );
-    setOrders(updated);
+  const toggleOrderStatus = async (id: string) => {
+    const order = orders.find((o) => o.id === id);
+    if (!order) return;
+
+    const newStatus = order.status === "pending" ? "completed" : "pending";
+    try {
+      // 1. Avisar a la API/DB
+      await fetch(`${API_URL}/orders/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      // 2. Actualizar la interfaz localmente para que sea instantáneo
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === id ? { ...o, status: newStatus as Status } : o,
+        ),
+      );
+    } catch (error) {
+      alert(
+        "No se pudo actualizar la cita en las estrellas (error de conexión).",
+      );
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#121212] flex items-center justify-center">
+        <div className="text-[#ffd700] animate-pulse font-bold">
+          Consultando el oráculo...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#121212] pb-20">
